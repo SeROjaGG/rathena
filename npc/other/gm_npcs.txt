@@ -19,7 +19,7 @@ function	script	F_GM_NPC	{
 	//end;
 
 	// To set a minimum GM level to access the NPCs, edit the line below.
-	if (getgmlevel() < 99) {
+	if (getgmlevel() < 98) {
 		// Log the event.
 		getmapxy(.@map$,.@x,.@y,BL_NPC);
 		logmes strcharinfo(0)+" attempted to access GM NPC "+strnpcinfo(0)+" ("+.@map$+","+.@x+","+.@y+").";

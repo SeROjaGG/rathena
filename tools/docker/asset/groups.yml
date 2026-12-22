@@ -49,7 +49,7 @@ Header:
 # import. Stock group 0 keeps can_trade / can_party / attendance untouched.
 #
 # NOT granted: @item @spawn @monster @zeny @heal(others) @kick @ban @mount ... —
-# those stay group 99 (Admin). @warp to arbitrary coords also stays GM; players
+# those stay with GMs (99) and System Admins (100). @warp to arbitrary coords also stays GM; players
 # use @go + the Warper NPC.
 Body:
   - Id: 0
@@ -72,3 +72,31 @@ Body:
       whodrops: true
       whereis: true
       exp: true
+
+  # Ranks stop at 99, and 100 means "nobody" in the item trade and map entry rules. So
+  # System Admins (group 100) take the top rank and GMs (group 99) move one below it.
+  # Both are called GM: @who shows this name, and a System Admin should look like any GM.
+  - Id: 99
+    Name: GM
+    Level: 98
+
+  - Id: 100
+    Name: GM
+    Level: 99
+    Inherit:
+      Support: true
+      Law Enforcement: true
+    LogCommands: true
+    Permissions:
+      can_trade: true
+      can_party: true
+      command_enable: true
+      use_check: true
+      use_changemaptype: true
+      all_commands: true
+      channel_admin: true
+      can_trade_bounded: true
+      bypass_stat_onclone: true
+      bypass_max_stat: true
+      macro_register: true
+      trade_unconditional: true

@@ -1,0 +1,79 @@
+//===== SeROja Script ==========================================
+//= Cash Point Changes From The Website
+//===== Description: =========================================
+//= Donations, votes and /admin/credits only add a row to
+//= www_credit_grants. This script applies it, because the game
+//= holds a player's #CASHPOINTS in memory while they are online:
+//= a change written straight to the database would be lost.
+//=
+//=   online   the variable is changed on the player, and the same
+//=            value is saved at once in case the game crashes
+//=   offline  only the saved value is changed
+//=
+//= Saved values of variables that start with one # are in
+//= acc_reg_num.
+//=
+//= A row waits while its player is still loading or is talking
+//= to an NPC. Rows never expire: they can be paid donations.
+//= Each row is closed before the points move, so nothing can be
+//= given twice.
+//===== Column contract (www/db/schema.sql) =================
+//= www_credit_grants: id, account_id, delta, reason, ref,
+//=   status, finished_at
+//= www_cashpoint_ledger: id, account_id, delta, reason, ref,
+//=   balance_after
+//============================================================
+
+-	script	seroja_credits	-1,{
+	end;
+
+OnInit:
+	// Without the table every poll would log an SQL error, so stay off.
+	query_sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+		+ "AND table_name = 'www_credit_grants'", .@found);
+	if (!.@found) {
+		debugmes "seroja_credits: www_credit_grants is missing, cash point changes are off.";
+		end;
+	}
+	initnpctimer;
+	end;
+
+OnTimer3000:
+	initnpctimer;
+	.@n = query_sql("SELECT g.id, g.account_id, g.delta, l.account_id IS NOT NULL, "
+		+ "(SELECT COUNT(*) FROM `char` c WHERE c.account_id = g.account_id AND c.online <> 0), "
+		+ "(SELECT COUNT(*) FROM `char` c WHERE c.account_id = g.account_id AND c.online <> 0 AND c.last_login > NOW() - INTERVAL 10 SECOND) "
+		+ "FROM www_credit_grants g LEFT JOIN login l ON l.account_id = g.account_id AND l.sex <> 'S' "
+		+ "WHERE g.status = 'pending' ORDER BY g.id LIMIT 50", .@id, .@aid, .@delta, .@exists, .@online, .@loading);
+	for (.@i = 0; .@i < .@n; .@i++) {
+		if (!.@exists[.@i]) {
+			query_sql("UPDATE www_credit_grants SET status = 'skipped', finished_at = NOW() WHERE id = " + .@id[.@i]);
+			continue;
+		}
+		if (.@loading[.@i])
+			continue;
+		if (.@online[.@i]) {
+			if (!attachrid(.@aid[.@i], false))
+				continue;
+			.@old = #CASHPOINTS;
+		} else {
+			.@old = 0;
+			query_sql("SELECT value FROM acc_reg_num WHERE account_id = " + .@aid[.@i]
+				+ " AND `key` = '#CASHPOINTS' AND `index` = 0", .@old);
+		}
+		.@new = cap_value(.@old + .@delta[.@i], 0, 2000000000);
+
+		query_sql("UPDATE www_credit_grants SET status = 'done', finished_at = NOW() WHERE id = " + .@id[.@i]);
+		if (.@online[.@i]) {
+			#CASHPOINTS = .@new;
+			dispbottom "[SeROja] " + (.@new >= .@old ? "+" : "") + (.@new - .@old) + " Cash Points. You now have " + .@new + ".";
+			detachrid;
+		}
+		query_sql("REPLACE INTO acc_reg_num (account_id, `key`, `index`, value) VALUES ("
+			+ .@aid[.@i] + ", '#CASHPOINTS', 0, " + .@new + ")");
+		query_sql("INSERT INTO www_cashpoint_ledger (id, account_id, delta, reason, ref, balance_after) "
+			+ "SELECT UUID(), account_id, " + (.@new - .@old) + ", reason, ref, " + .@new
+			+ " FROM www_credit_grants WHERE id = " + .@id[.@i]);
+	}
+	end;
+}

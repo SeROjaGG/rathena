@@ -60,7 +60,7 @@ OnInit:
 	.boss_name$     = "SeROja Wandering Terror";
 	.boss_despawn_s = 3600;
 
-	bindatcmd "event", "seroja_events::OnGMEvent", 99, 99;
+	bindatcmd "event", "seroja_events::OnGMEvent", 98, 98;
 	end;
 
 // ---- hourly scheduler --------------------------------------

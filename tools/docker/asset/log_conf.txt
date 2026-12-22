@@ -21,11 +21,17 @@
 // 4096 = crafted. 0xFFFFFFF = everything.
 // ---------------------------------------------------------------------------
 
-log_filter: 0xFFFFFFF   // log every item pick/drop reason -> picklog
-log_zeny: 100000        // log zeny gains/losses >= 100k
-log_cash: yes           // cash-point movement
+// Keep comments on their own line: "yes  // text" is read as "no".
+// Log every item pick/drop reason -> picklog
+log_filter: 0xFFFFFFF
+// Every zeny change: the website adds these up per day
+log_zeny: 1
+// Cash point movement
+log_cash: yes
 log_mvpdrop: yes
-log_commands: yes       // atcommand usage (GM audit)
-log_npc: yes            // logmes() from scripts
-log_chat: 0             // no chat logging
+// GM commands -> atcommandlog
+log_commands: yes
+// logmes() from scripts
+log_npc: yes
+log_chat: 0
 log_chat_woe_disable: yes

@@ -289,7 +289,7 @@ OnInit:
 	set .delay, 5;
 
 	// minimum GM level to reset the best record
-	set .gmlvlreset, 99;
+	set .gmlvlreset, 98;
 
 	// event map
 	set .eventmap$, "guild_vs2-2";

@@ -1,0 +1,46 @@
+//===== SeROja Script ==========================================
+//= Commands Per GM Level
+//===== Description: =========================================
+//= Gives every GM level the commands chosen on the website's
+//= /admin/roles page. conf/groups.yml only supplies the
+//= defaults, which the website shows and can go back to.
+//=
+//= System Admins (group 100) are not listed in the tables and
+//= keep every command, including the few that nobody else may
+//= have because they change someone's level or permissions.
+//=
+//= The lists are compared again every few seconds, so they also
+//= come back after @reloadatcommand has read the files again.
+//===== Column contract (www/db/schema.sql) =================
+//= www_role_effective (view): level, command, self, others
+//= www_role_levels (view): level
+//============================================================
+
+-	script	seroja_roles	-1,{
+	end;
+
+OnInit:
+	// Without the views every poll would log an SQL error, so stay off.
+	query_sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+		+ "AND table_name IN ('www_role_effective', 'www_role_levels')", .@found);
+	if (.@found < 2) {
+		debugmes "seroja_roles: the role tables are missing, levels use conf/groups.yml.";
+		end;
+	}
+	donpcevent strnpcinfo(3) + "::OnApply";
+	end;
+
+OnTimer5000:
+OnApply:
+	initnpctimer;
+	.@n = query_sql("SELECT l.level, "
+		+ "COALESCE(GROUP_CONCAT(IF(e.self, e.command, NULL) ORDER BY e.command), ''), "
+		+ "COALESCE(GROUP_CONCAT(IF(e.others, e.command, NULL) ORDER BY e.command), '') "
+		+ "FROM www_role_levels l LEFT JOIN www_role_effective e ON e.level = l.level "
+		+ "GROUP BY l.level", .@level, .@self$, .@others$);
+	for (.@i = 0; .@i < .@n; .@i++)
+		.@changed += setgroupcommands(.@level[.@i], .@self$[.@i], .@others$[.@i]);
+	if (.@changed)
+		debugmes "seroja_roles: updated the commands of " + .@changed + " levels.";
+	end;
+}
