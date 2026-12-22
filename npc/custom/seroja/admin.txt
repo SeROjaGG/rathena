@@ -1,0 +1,72 @@
+//===== SeROja Script ==========================================
+//= Website Admin Panel Bridge
+//===== Description: =========================================
+//= Runs requests that the website's /admin pages queue in
+//= www_admin_commands. Polls every 3 seconds.
+//=
+//=   announce  server-wide message (body)
+//=   kick      disconnect the account's online character (target_id)
+//=   restart   warn, wait 30 seconds, then stop the map-server.
+//=             The container's restart policy starts it again.
+//=
+//= The list is fixed on purpose: text from the database is only
+//= ever displayed, never run as a command. A request older than
+//= 60 seconds is dropped, so nothing queued while the game was
+//= down fires by surprise later.
+//===== Column contract (www/db/schema.sql) =================
+//= www_admin_commands: id, kind, target_id, body, status,
+//=   created_at, finished_at
+//============================================================
+
+-	script	seroja_admin	-1,{
+	end;
+
+OnInit:
+	// Without the table every poll would log an SQL error, so stay off.
+	query_sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+		+ "AND table_name = 'www_admin_commands'", .@found);
+	if (!.@found) {
+		debugmes "seroja_admin: www_admin_commands is missing, admin panel requests are off.";
+		end;
+	}
+	initnpctimer;
+	end;
+
+OnTimer3000:
+	initnpctimer;
+	query_sql("UPDATE `www_admin_commands` SET status = 'expired', finished_at = NOW() "
+		+ "WHERE status = 'pending' AND created_at < NOW() - INTERVAL 60 SECOND");
+	.@n = query_sql("SELECT id, kind, target_id, body FROM `www_admin_commands` "
+		+ "WHERE status = 'pending' ORDER BY id LIMIT 10", .@id, .@kind$, .@target, .@body$);
+	for (.@i = 0; .@i < .@n; .@i++) {
+		.@status$ = "done";
+		if (.@kind$[.@i] == "announce") {
+			announce "[SeROja] " + .@body$[.@i], bc_all;
+		} else if (.@kind$[.@i] == "kick") {
+			.@cid = 0;
+			query_sql("SELECT char_id FROM `char` WHERE account_id = " + .@target[.@i]
+				+ " AND online = 1 LIMIT 1", .@cid);
+			if (.@cid && isloggedin(.@target[.@i], .@cid))
+				kick(.@cid);
+			else
+				.@status$ = "skipped";
+		} else if (.@kind$[.@i] == "restart" && !.restarting) {
+			.restarting = 1;
+			donpcevent strnpcinfo(3) + "::OnRestart";
+		} else {
+			.@status$ = "skipped";
+		}
+		// Closed before the restart happens, or it would repeat after every boot.
+		query_sql("UPDATE `www_admin_commands` SET status = '" + .@status$
+			+ "', finished_at = NOW() WHERE id = " + .@id[.@i]);
+	}
+	end;
+
+OnRestart:
+	announce "[SeROja] The game restarts in 30 seconds. Please move somewhere safe.", bc_all;
+	sleep 20000;
+	announce "[SeROja] The game restarts in 10 seconds.", bc_all;
+	sleep 10000;
+	atcommand "@mapexit";
+	end;
+}
