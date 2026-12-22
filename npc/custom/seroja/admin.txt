@@ -6,6 +6,11 @@
 //=
 //=   announce  server-wide message (body)
 //=   kick      disconnect the account's online character (target_id)
+//=   npc_*     place, hide or show an NPC (target_id is a row in
+//=             www_world_edits, applied by seroja_world)
+//=   extra_*   add or remove a www_world_extras row (target_id)
+//=   map_pvp   apply a www_world_map_edits row (target_id)
+//=   rates     apply www_rates
 //=   restart   warn, wait 30 seconds, then stop the map-server.
 //=             The container's restart policy starts it again.
 //=
@@ -50,6 +55,20 @@ OnTimer3000:
 				kick(.@cid);
 			else
 				.@status$ = "skipped";
+		} else if (compare(.@kind$[.@i], "npc_")) {
+			if (!callfunc("F_SerojaWorldApply", "id = " + .@target[.@i], .@kind$[.@i] == "npc_show"))
+				.@status$ = "skipped";
+		} else if (.@kind$[.@i] == "extra_add") {
+			if (!callfunc("F_SerojaExtrasAdd", "id = " + .@target[.@i]))
+				.@status$ = "skipped";
+		} else if (.@kind$[.@i] == "extra_remove") {
+			if (!callfunc("F_SerojaExtraRemove", .@target[.@i]))
+				.@status$ = "skipped";
+		} else if (.@kind$[.@i] == "map_pvp") {
+			if (!callfunc("F_SerojaMapPvp", "id = " + .@target[.@i]))
+				.@status$ = "skipped";
+		} else if (.@kind$[.@i] == "rates") {
+			callfunc("F_SerojaRatesApply");
 		} else if (.@kind$[.@i] == "restart" && !.restarting) {
 			.restarting = 1;
 			donpcevent strnpcinfo(3) + "::OnRestart";

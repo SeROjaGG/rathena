@@ -1,0 +1,74 @@
+//===== SeROja Script ==========================================
+//= World Edits
+//===== Description: =========================================
+//= Puts NPCs where the website's /admin/world page placed them.
+//= The script files stay untouched: the active rows are applied
+//= after every start, and single rows when admin.txt asks.
+//=
+//= An NPC that no longer exists, or that a script file has since
+//= moved to another map, is left alone. PvP switched on or off
+//= per map works the same way. Copies, warps and monsters added
+//= there are in world_extras.txt and start after the edits.
+//===== Column contract (www/db/schema.sql) =================
+//= www_world_edits: id, script_name, map, x, y, hidden, active
+//= www_world_map_edits: id, map, pvp, active
+//============================================================
+
+// F_SerojaWorldApply(<SQL condition>, <show>) returns how many NPCs were changed.
+// <show> makes a hidden NPC visible again. Without it a visible NPC is only moved,
+// because some NPCs are hidden by their own quest and must stay so.
+function	script	F_SerojaWorldApply	{
+	.@n = query_sql("SELECT script_name, map, x, y, hidden FROM `www_world_edits` WHERE "
+		+ getarg(0), .@name$, .@map$, .@x, .@y, .@hidden);
+	for (.@i = 0; .@i < .@n; .@i++) {
+		if (!getnpcid(0, .@name$[.@i]))
+			continue;
+		getmapxy(.@now$, .@nowx, .@nowy, BL_NPC, .@name$[.@i]);
+		if (.@now$ != .@map$[.@i])
+			continue;
+		if (.@nowx != .@x[.@i] || .@nowy != .@y[.@i])
+			movenpc .@name$[.@i], .@x[.@i], .@y[.@i];
+		if (.@hidden[.@i])
+			disablenpc .@name$[.@i];
+		else if (getarg(1))
+			enablenpc .@name$[.@i];
+		.@changed++;
+	}
+	return .@changed;
+}
+
+// F_SerojaMapPvp(<SQL condition>) returns how many maps were set.
+function	script	F_SerojaMapPvp	{
+	.@n = query_sql("SELECT map, pvp FROM `www_world_map_edits` WHERE " + getarg(0), .@map$, .@pvp);
+	for (.@i = 0; .@i < .@n; .@i++) {
+		if (getmapusers(.@map$[.@i]) < 0)
+			continue;
+		if (getmapflag(.@map$[.@i], mf_pvp) != .@pvp[.@i]) {
+			if (.@pvp[.@i])
+				setmapflag .@map$[.@i], mf_pvp;
+			else
+				removemapflag .@map$[.@i], mf_pvp;
+		}
+		.@set++;
+	}
+	return .@set;
+}
+
+-	script	seroja_world	-1,{
+	end;
+
+OnInit:
+	query_sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+		+ "AND table_name IN ('www_world_edits', 'www_world_extras', 'www_world_map_edits')", .@found);
+	if (.@found < 3)
+		end;
+	// Kept when only the scripts are reloaded, but the NPCs behind the names are gone.
+	deletearray $@seroja_extra$;
+	// Other scripts place or hide their own NPCs in OnInit; go after them.
+	sleep 1000;
+	.@edits = callfunc("F_SerojaWorldApply", "active = 1", 0);
+	.@extras = callfunc("F_SerojaExtrasAdd", "1 = 1");
+	.@pvp = callfunc("F_SerojaMapPvp", "active = 1");
+	debugmes "seroja_world: " + .@edits + " edited NPCs, " + .@extras + " extras, " + .@pvp + " PvP maps.";
+	end;
+}

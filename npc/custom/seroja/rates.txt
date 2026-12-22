@@ -1,0 +1,72 @@
+//===== SeROja Script ==========================================
+//= Server Rates
+//===== Description: =========================================
+//= EXP and drop rates set on the website's /admin/rates page.
+//= conf/import/battle_conf.txt holds the defaults; a value in
+//= www_rates replaces one of them. This script reports the
+//= defaults to the table at start, so the site can show both.
+//=
+//= Base and job EXP are doubled during the weekend event (Friday
+//= 00:00 to Monday 00:00, server clock) on top of either value.
+//= seroja_timers calls F_SerojaRatesApply when that starts and
+//= ends.
+//===== Column contract (www/db/schema.sql) =================
+//= www_rates: name, value (NULL = default), default_value.
+//=   card_chance is in 1/10000, the rest in percent (100 = 1x)
+//============================================================
+
+// F_SerojaRatesApply() sets every rate and reloads the monsters if anything changed.
+function	script	F_SerojaRatesApply	{
+	setarray .@flag$[0], "base_exp_rate", "job_exp_rate", "quest_exp_rate", "mvp_exp_rate", "item_rate_mvp", "item_drop_card_min",
+		"item_rate_common", "item_rate_common_boss", "item_rate_common_mvp",
+		"item_rate_heal", "item_rate_heal_boss", "item_rate_heal_mvp",
+		"item_rate_use", "item_rate_use_boss", "item_rate_use_mvp",
+		"item_rate_equip", "item_rate_equip_boss", "item_rate_equip_mvp";
+	setarray .@name$[0], "base_exp", "job_exp", "quest_exp", "mvp_exp", "mvp_drops", "card_chance";
+	.@day = gettime(DT_DAYOFWEEK);
+	.@weekend = (.@day == FRIDAY || .@day == SATURDAY || .@day == SUNDAY);
+
+	.@n = query_sql("SELECT name, COALESCE(value, default_value) FROM `www_rates`", .@row$, .@value);
+	for (.@i = 0; .@i < getarraysize(.@flag$); .@i++) {
+		.@want$ = (.@i < 6) ? .@name$[.@i] : "drops";
+		.@at = inarray(.@row$, .@want$);
+		if (.@n < 1 || .@at < 0)
+			continue;
+		.@rate = .@value[.@at];
+		if (.@weekend && .@i < 2)
+			.@rate *= 2;
+		if (getbattleflag(.@flag$[.@i]) == .@rate)
+			continue;
+		setbattleflag .@flag$[.@i], .@rate;
+		.@changed++;
+	}
+	// Monsters carry EXP and drops that were worked out when they were loaded.
+	if (.@changed)
+		setbattleflag "base_exp_rate", getbattleflag("base_exp_rate"), true;
+	return .@changed;
+}
+
+-	script	seroja_rates	-1,{
+	end;
+
+OnInit:
+	query_sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+		+ "AND table_name = 'www_rates'", .@found);
+	if (!.@found)
+		end;
+	// Only the first load after a start still sees the untouched config values.
+	if (!$@seroja_rates_known) {
+		$@seroja_rates_known = 1;
+		query_sql("INSERT INTO `www_rates` (name, default_value) VALUES "
+			+ "('base_exp', " + getbattleflag("base_exp_rate") + "), "
+			+ "('job_exp', " + getbattleflag("job_exp_rate") + "), "
+			+ "('quest_exp', " + getbattleflag("quest_exp_rate") + "), "
+			+ "('mvp_exp', " + getbattleflag("mvp_exp_rate") + "), "
+			+ "('drops', " + getbattleflag("item_rate_common") + "), "
+			+ "('mvp_drops', " + getbattleflag("item_rate_mvp") + "), "
+			+ "('card_chance', " + getbattleflag("item_drop_card_min") + ") "
+			+ "ON DUPLICATE KEY UPDATE default_value = VALUES(default_value)");
+	}
+	debugmes "seroja_rates: " + callfunc("F_SerojaRatesApply") + " rates differ from the config.";
+	end;
+}

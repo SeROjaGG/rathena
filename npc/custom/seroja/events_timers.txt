@@ -12,13 +12,10 @@
 //=     PvP. setmapflag / removemapflag are idempotent.
 //=
 //=   Double-EXP Weekend — Fri 00:00 -> Mon 00:00 UTC, base &
-//=     job exp x2 via setbattleflag. setbattleflag does NOT
-//=     survive a restart, so OnInit re-applies it if the box
-//=     reboots inside the window.
+//=     job exp x2. F_SerojaRatesApply (rates.txt) works out the
+//=     rate from the day of the week, also after a restart; this
+//=     script only calls it on time and tells the players.
 //=
-//= ponytail: the x1 baseline 3800 is hard-coded in one .const
-//= here — keep it in sync with tools/docker/asset/battle_conf.txt
-//= and www/lib/config/rates.ts (same cross-link as rates.ts).
 //= Container clock is UTC (PLAN-012); every OnClock time is UTC.
 //============================================================
 
@@ -27,17 +24,6 @@
 
 OnInit:
 	.chaos_map$ = "guild_vs3";
-	.base_x1 = 3800;      // PLAN-015 baseline (38x). Mirror: asset/battle_conf.txt + www/lib/config/rates.ts
-	.base_x2 = 7600;      // 2x the baseline
-
-	// re-apply the weekend multiplier if this restart landed inside the window.
-	// DT_DAYOFWEEK: 0=Sun .. 6=Sat. Window = Fri(5), Sat(6), Sun(0); ends Mon 00:00.
-	.@d = gettime(DT_DAYOFWEEK);
-	if (.@d == 5 || .@d == 6 || .@d == 0) {
-		setbattleflag "base_exp_rate", .base_x2;
-		setbattleflag "job_exp_rate", .base_x2;
-		debugmes "seroja_timers: restart inside Double-EXP weekend — re-applied x2.";
-	}
 	end;
 
 // ---- Chaos Hour: 19:00-20:00 UTC on .chaos_map$ ----------
@@ -57,14 +43,12 @@ OnClock2000:
 
 // ---- Double-EXP Weekend: Fri 00:00 -> Mon 00:00 UTC ------
 OnFri0000:
-	setbattleflag "base_exp_rate", .base_x2;
-	setbattleflag "job_exp_rate", .base_x2;
+	callfunc("F_SerojaRatesApply");
 	announce "[SeROja] Double-EXP Weekend has begun! Base & Job EXP are x2 until Monday 00:00 UTC.", bc_all;
 	end;
 
 OnMon0000:
-	setbattleflag "base_exp_rate", .base_x1;
-	setbattleflag "job_exp_rate", .base_x1;
+	callfunc("F_SerojaRatesApply");
 	announce "[SeROja] Double-EXP Weekend has ended — EXP rates are back to normal.", bc_all;
 	end;
 }

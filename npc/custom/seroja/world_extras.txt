@@ -1,0 +1,97 @@
+//===== SeROja Script ==========================================
+//= World Extras
+//===== Description: =========================================
+//= Things added to a map on the website's /admin/world page:
+//= copies of an NPC, warps, and groups of monsters. Active rows
+//= are created after every start, single rows when admin.txt asks.
+//=
+//= $@seroja_extra$[<row id>] is the unique name of the NPC that
+//= was created for a row, empty when there is none. A monster
+//= group is run by an invisible NPC of its own, which brings
+//= missing monsters back every <respawn> seconds.
+//===== Column contract (www/db/schema.sql) =================
+//= www_world_extras: id, kind (npc | warp | monster), map, x, y,
+//=   xs, ys, source, mob_id, amount, respawn, to_map, to_x,
+//=   to_y, active
+//============================================================
+
+// F_SerojaExtrasAdd(<SQL condition>) returns how many of the rows exist in the game now.
+function	script	F_SerojaExtrasAdd	{
+	.@n = query_sql("SELECT id, kind, map, x, y, xs, ys, COALESCE(source, ''), to_map, to_x, to_y "
+		+ "FROM `www_world_extras` WHERE active = 1 AND " + getarg(0),
+		.@id, .@kind$, .@map$, .@x, .@y, .@xs, .@ys, .@source$, .@to$, .@tox, .@toy);
+	for (.@i = 0; .@i < .@n; .@i++) {
+		.@e = .@id[.@i];
+		if ($@seroja_extra$[.@e] == "" && getmapusers(.@map$[.@i]) >= 0) {
+			if (.@kind$[.@i] == "npc") {
+				if (getnpcid(0, .@source$[.@i])) {
+					.@new$ = duplicate(.@source$[.@i], .@map$[.@i], .@x[.@i], .@y[.@i]);
+					// A copy starts out hidden when the original is hidden.
+					if (.@new$ != "")
+						enablenpc .@new$;
+					$@seroja_extra$[.@e] = .@new$;
+				}
+			} else if (.@kind$[.@i] == "warp") {
+				$@seroja_extra_to$[.@e] = .@to$[.@i];
+				$@seroja_extra_tox[.@e] = .@tox[.@i];
+				$@seroja_extra_toy[.@e] = .@toy[.@i];
+				$@seroja_extra$[.@e] = duplicate("seroja_extra_warp", .@map$[.@i], .@x[.@i], .@y[.@i],
+					"warp#" + .@e, 45, 0, .@xs[.@i], .@ys[.@i]);
+			} else {
+				$@seroja_extra$[.@e] = duplicate("seroja_extra_mobs", .@map$[.@i], .@x[.@i], .@y[.@i],
+					"mobs#" + .@e, -1, 0, -1, -1);
+				if ($@seroja_extra$[.@e] != "")
+					donpcevent $@seroja_extra$[.@e] + "::OnSpawn";
+			}
+		}
+		if ($@seroja_extra$[.@e] != "")
+			.@there++;
+	}
+	return .@there;
+}
+
+// F_SerojaExtraRemove(<row id>) returns 1 when there was something to remove.
+function	script	F_SerojaExtraRemove	{
+	.@name$ = $@seroja_extra$[getarg(0)];
+	$@seroja_extra$[getarg(0)] = "";
+	if (.@name$ == "" || !getnpcid(0, .@name$))
+		return 0;
+	query_sql("SELECT kind, map FROM `www_world_extras` WHERE id = " + getarg(0), .@kind$, .@map$);
+	if (.@kind$ == "monster")
+		killmonster .@map$, .@name$ + "::OnDead";
+	unloadnpc .@name$;
+	return 1;
+}
+
+-	script	seroja_extra_warp	-1,{
+	end;
+
+OnTouch_:
+	.@e = atoi(strnpcinfo(2));
+	warp $@seroja_extra_to$[.@e], $@seroja_extra_tox[.@e], $@seroja_extra_toy[.@e];
+	end;
+}
+
+-	script	seroja_extra_mobs	-1,{
+	end;
+
+OnSpawn:
+	// 0,0 means the whole map.
+	.@n = query_sql("SELECT e.map, e.mob_id, e.amount, e.respawn, "
+		+ "IF(e.x = 0 AND e.y = 0, 0, e.x - e.xs), IF(e.x = 0 AND e.y = 0, 0, e.y - e.ys), "
+		+ "IF(e.x = 0 AND e.y = 0, m.width - 1, e.x + e.xs), IF(e.x = 0 AND e.y = 0, m.height - 1, e.y + e.ys) "
+		+ "FROM `www_world_extras` e JOIN `www_world_maps` m ON m.name = e.map WHERE e.id = " + atoi(strnpcinfo(2)),
+		.@map$, .@mob, .@amount, .@respawn, .@x0, .@y0, .@x1, .@y1);
+	if (.@n < 1)
+		end;
+	.@event$ = strnpcinfo(3) + "::OnDead";
+	while (1) {
+		.@missing = .@amount - mobcount(.@map$, .@event$);
+		if (.@missing > 0)
+			areamonster .@map$, .@x0, .@y0, .@x1, .@y1, "--ja--", .@mob, .@missing, .@event$;
+		sleep .@respawn * 1000;
+	}
+
+OnDead: // only marks which monsters belong to this group
+	end;
+}
